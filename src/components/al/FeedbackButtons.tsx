@@ -86,6 +86,7 @@ export const FeedbackButtons: React.FC<Props> = ({
   const trainingFirstModel =
     isBootstrap && bootstrapSubmitting && feedbackCount + 1 >= retrainThreshold;
   const canManageQuickLabels = useCanManageQuickLabels();
+  const currentUserId = useAppSelector((state) => state.auth.user?.id ?? null);
   // During the guided tour, disable all labeling so actions are preview-only.
   // In bootstrap, one request at a time across all cards: the training one
   // can take minutes and must not be sent twice.
@@ -502,6 +503,17 @@ export const FeedbackButtons: React.FC<Props> = ({
         }
         compact
         stackRecent={narrow}
+        comments={
+          selectedDatasetId !== null
+            ? {
+                datasetId: Number(selectedDatasetId),
+                snippetId: prediction.snippet_id,
+                currentUserId,
+                // The guided tour is preview-only, like the labels.
+                readOnly: isTourActive,
+              }
+            : undefined
+        }
         showList
         fillHeight
         showSelectedRow={false}
