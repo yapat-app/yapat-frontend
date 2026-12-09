@@ -9,7 +9,7 @@
  */
 
 import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
-import { Select, Input, Tag, Spin, Tooltip, Empty, Button } from "antd";
+import { Select, Input, Tag, Spin, Tooltip, Empty, Button, Badge } from "antd";
 import {
   SearchOutlined,
   GlobalOutlined,
@@ -17,11 +17,15 @@ import {
   PlusOutlined,
   DownOutlined,
   SettingOutlined,
+  MessageOutlined,
 } from "@ant-design/icons";
 import { studyLogger } from "../../studyLogging";
 import { useQuickLabelScientificNames } from "../../hooks/useQuickLabelScientificNames";
 import { usePersonalQuickLabels } from "../../hooks/usePersonalQuickLabels";
 import { useRecentLabels } from "../../hooks/useRecentLabels";
+import { useSnippetComments } from "../../hooks/useSnippetComments";
+import { commentCountFor, commentCountsByLabel } from "../../utils/snippetComments";
+import { SnippetComments } from "./SnippetComments";
 
 const GBIF_SUGGEST_URL = "https://api.gbif.org/v1/species/suggest";
 const GBIF_DEBOUNCE_MS = 350;
@@ -57,6 +61,15 @@ function highlight(text: string, query: string): React.ReactNode {
       {text.slice(i + query.length)}
     </>
   );
+}
+
+/** The snippet the label section belongs to, for its comments. */
+export interface LabelSelectorComments {
+  datasetId: number;
+  snippetId: number;
+  currentUserId: number | null;
+  /** Comments can be read but not posted. */
+  readOnly?: boolean;
 }
 
 interface Props {
@@ -108,6 +121,11 @@ interface Props {
   compact?: boolean;
   /** Compact mode: put "Recent" above its chips, for a narrow column. */
   stackRecent?: boolean;
+  /**
+   * Compact mode: adds the comment icon beside the search. It switches this
+   * section to the snippet's comments in place; leave it out for no comments.
+   */
+  comments?: LabelSelectorComments;
 }
 
 export const LabelSelector: React.FC<Props> = ({
@@ -127,8 +145,27 @@ export const LabelSelector: React.FC<Props> = ({
   onManageQuickLabels,
   stackRecent = false,
   compact = false,
+  comments,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
+
+  // ── Comments (compact mode): shown in place of the labels while open ──
+  const commentsEnabled = compact && comments !== undefined;
+  const snippetComments = useSnippetComments(
+    commentsEnabled ? comments.datasetId : null,
+    commentsEnabled ? comments.snippetId : null,
+  );
+  const [commentsOpenFor, setCommentsOpenFor] = useState<number | null>(null);
+  // Once opened, the panel stays mounted (hidden) for that snippet, so closing
+  // can fade out and a half-written comment is still there on reopening.
+  const [commentsMountedFor, setCommentsMountedFor] = useState<number | null>(null);
+  // Belongs to one snippet: moving to another shows its labels again.
+  const commentsOpen = commentsEnabled && commentsOpenFor === comments.snippetId;
+  const commentsMounted = commentsEnabled && commentsMountedFor === comments.snippetId;
+  const commentCounts = useMemo(
+    () => commentCountsByLabel(snippetComments.comments),
+    [snippetComments.comments],
+  );
   const [gbifResults, setGbifResults] = useState<GBIFSuggestion[]>([]);
   const [gbifLoading, setGbifLoading] = useState(false);
 
@@ -496,7 +533,21 @@ export const LabelSelector: React.FC<Props> = ({
     );
 
     return (
-      <div data-tour="labeling" className={["flex flex-col", stackRecent ? "gap-3" : "gap-2", fillHeight ? "h-full min-h-0" : ""].join(" ")}>
+      <div
+        data-tour="labeling"
+        className={[
+          "flex flex-col",
+          stackRecent ? "gap-3" : "gap-2",
+          fillHeight ? "h-full min-h-0" : "",
+          // Comments open on top of the labels, which keep their place
+          // (hidden), so the section and the spectrogram keep their size.
+          commentsEnabled ? "relative" : "",
+          commentsEnabled
+            ? "[&>*:not([data-snippet-comments])]:transition-[visibility] [&>*:not([data-snippet-comments])]:duration-150"
+            : "",
+          commentsOpen ? "[&>*:not([data-snippet-comments])]:invisible" : "",
+        ].join(" ")}
+      >
 
         {/* ── Current labels — shown as dismissible AntD Tags ── */}
         {value.length > 0 && (
@@ -527,6 +578,15 @@ export const LabelSelector: React.FC<Props> = ({
                     className="text-xs font-semibold rounded-md px-2 py-0.5 m-0 cursor-help"
                   >
                     {lbl}
+                    {commentsEnabled && commentCountFor(commentCounts, lbl) > 0 && (
+                      <span
+                        className="ml-1 inline-flex items-center gap-0.5 text-fs-10 font-medium opacity-75"
+                        aria-label={`${commentCountFor(commentCounts, lbl)} comments`}
+                      >
+                        <MessageOutlined />
+                        {commentCountFor(commentCounts, lbl)}
+                      </span>
+                    )}
                   </Tag>
                 </Tooltip>
               ))}
@@ -536,8 +596,9 @@ export const LabelSelector: React.FC<Props> = ({
 
         {/* ── Search: filters the quick labels below in place, and from 2+
             letters also looks the name up in GBIF (shown as its own section) ── */}
-        <div className="shrink-0">
+        <div className={commentsEnabled ? "shrink-0 flex items-center gap-2" : "shrink-0"}>
           <Input
+            className={commentsEnabled ? "flex-1 min-w-0" : undefined}
             value={searchQuery}
             onChange={(e) => handleSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -555,6 +616,20 @@ export const LabelSelector: React.FC<Props> = ({
             suffix={labelsLoading ? <Spin size="small" /> : null}
             allowClear
           />
+          {commentsEnabled && (
+            <Tooltip title="Comments on this snippet">
+              <Badge count={snippetComments.comments.length} size="small" offset={[-2, 2]}>
+                <Button
+                  aria-label={`Comments (${snippetComments.comments.length})`}
+                  icon={<MessageOutlined />}
+                  onClick={() => {
+                    setCommentsMountedFor(comments.snippetId);
+                    setCommentsOpenFor(comments.snippetId);
+                  }}
+                />
+              </Badge>
+            </Tooltip>
+          )}
         </div>
 
         {/* ── Recent: labels this participant used last, newest first. Fixed
@@ -729,6 +804,27 @@ export const LabelSelector: React.FC<Props> = ({
             </div>
           )}
         </div>
+
+        {commentsMounted && (
+          // Fades in over the labels, which fade out beneath it, in the same box.
+          <div
+            data-snippet-comments
+            aria-hidden={!commentsOpen}
+            className={[
+              "absolute inset-0 z-10 bg-white transition-[opacity,visibility] duration-150 ease-out",
+              commentsOpen ? "opacity-100 visible" : "opacity-0 invisible",
+            ].join(" ")}
+          >
+            <SnippetComments
+              labels={value}
+              comments={snippetComments}
+              currentUserId={comments.currentUserId}
+              readOnly={comments.readOnly}
+              active={commentsOpen}
+              onClose={() => setCommentsOpenFor(null)}
+            />
+          </div>
+        )}
       </div>
     );
   }
