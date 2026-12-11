@@ -356,6 +356,18 @@ export const ImportAnnotationsModal: React.FC<Props> = ({
           />
         </div>
 
+        {(preview.labels_to_add ?? 0) > 0 && (
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginTop: 12 }}
+            message={`${preview.labels_to_add} new label${
+              preview.labels_to_add === 1 ? "" : "s"
+            } will be added to your team`}
+            description="These labels come from another server and have no match here by id or name. Labels that match by name use the existing label."
+          />
+        )}
+
         {(() => {
           const meta = LIST_META[shown];
           const labels = preview.labels
@@ -550,6 +562,12 @@ export const ImportAnnotationsModal: React.FC<Props> = ({
           />
           <StatCard label="Not imported" value={notImported} />
         </div>
+        {(result.labels_added ?? 0) > 0 && (
+          <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+            {result.labels_added} new label{result.labels_added === 1 ? "" : "s"}{" "}
+            added to your team.
+          </Paragraph>
+        )}
         <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button onClick={reset}>Import another</Button>
           <Button type="primary" onClick={handleClose}>

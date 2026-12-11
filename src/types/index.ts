@@ -885,6 +885,11 @@ export interface AnnotationImportLabel {
   already_exist: number;
   no_match: number;
   invalid: number;
+  /**
+   * Only for a custom id this server does not know: "matched" = an existing
+   * label with the same name is used, "created" = the label will be added.
+   */
+  action?: "matched" | "created" | null;
 }
 
 /**
@@ -905,12 +910,16 @@ export interface AnnotationImportPreview {
   rows: AnnotationImportRow[];
   /** Every species in the file with its row counts per status, most rows first. */
   labels: AnnotationImportLabel[];
+  /** New labels the import would add to the team (custom ids from another server). */
+  labels_to_add?: number;
 }
 
 /** Result of `POST /api/datasets/{id}/annotations/import`. */
 export interface AnnotationImportResult {
   total_rows: number;
   imported: number;
+  /** New labels added to the team by this import. */
+  labels_added?: number;
   already_exist: number;
   no_match: number;
   invalid: number;
